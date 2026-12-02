@@ -13,9 +13,14 @@
   },
   "scripts": {
     "build": "tsc",
+    "lint": "eslint src",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "typescript": "^5.8.2"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }
