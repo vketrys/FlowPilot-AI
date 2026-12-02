@@ -1,8 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { AuthenticatedUser, WorkspaceMemberDto, WorkspaceWithRoleDto } from '@flowpilot/contracts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AuthenticatedUser,
+  TaskDto,
+  TaskStatus,
+  WorkspaceMemberDto,
+  WorkspaceWithRoleDto,
+} from '@flowpilot/contracts';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
@@ -13,11 +19,18 @@ const SYNTHETIC_ACCOUNTS = [
   { email: 'diana@globex.com', label: 'Diana (Globex VIEWER)' },
 ];
 
-async function apiFetch<T>(path: string, token: string): Promise<T> {
+async function apiFetch<T>(
+  path: string,
+  token: string,
+  init?: { method?: string; body?: unknown },
+): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: init?.method ?? 'GET',
     headers: {
       Authorization: `Bearer ${token}`,
+      ...(init?.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
+    ...(init?.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
   });
 
   if (!response.ok) {
@@ -28,9 +41,12 @@ async function apiFetch<T>(path: string, token: string): Promise<T> {
 }
 
 export function WorkspaceConsole(): React.JSX.Element {
+  const queryClient = useQueryClient();
   const [token, setToken] = useState<string | null>(null);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [taskError, setTaskError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const meQuery = useQuery({
@@ -52,6 +68,65 @@ export function WorkspaceConsole(): React.JSX.Element {
     queryFn: () =>
       apiFetch<WorkspaceMemberDto[]>(`/workspaces/${activeWorkspaceId}/members`, token!),
     enabled: Boolean(token && activeWorkspaceId),
+  });
+
+  const tasksQuery = useQuery({
+    queryKey: ['workspaces', activeWorkspaceId, 'tasks', token],
+    queryFn: () => apiFetch<TaskDto[]>(`/workspaces/${activeWorkspaceId}/tasks`, token!),
+    enabled: Boolean(token && activeWorkspaceId),
+  });
+
+  const createTaskMutation = useMutation({
+    mutationFn: (title: string) =>
+      apiFetch<TaskDto>(`/workspaces/${activeWorkspaceId}/tasks`, token!, {
+        method: 'POST',
+        body: { title },
+      }),
+    onSuccess: () => {
+      setNewTaskTitle('');
+      setTaskError(null);
+      void queryClient.invalidateQueries({
+        queryKey: ['workspaces', activeWorkspaceId, 'tasks', token],
+      });
+    },
+    onError: (err) => {
+      setTaskError(err instanceof Error ? err.message : 'Failed to create task');
+    },
+  });
+
+  const updateTaskStatusMutation = useMutation({
+    mutationFn: ({ taskId, status }: { taskId: string; status: TaskStatus }) =>
+      apiFetch<TaskDto>(`/workspaces/${activeWorkspaceId}/tasks/${taskId}`, token!, {
+        method: 'PATCH',
+        body: { status },
+      }),
+    onSuccess: () => {
+      setTaskError(null);
+      void queryClient.invalidateQueries({
+        queryKey: ['workspaces', activeWorkspaceId, 'tasks', token],
+      });
+    },
+    onError: (err) => {
+      setTaskError(err instanceof Error ? err.message : 'Failed to update task');
+    },
+  });
+
+  const deleteTaskMutation = useMutation({
+    mutationFn: (taskId: string) =>
+      apiFetch<{ deleted: true; id: string }>(
+        `/workspaces/${activeWorkspaceId}/tasks/${taskId}`,
+        token!,
+        { method: 'DELETE' },
+      ),
+    onSuccess: () => {
+      setTaskError(null);
+      void queryClient.invalidateQueries({
+        queryKey: ['workspaces', activeWorkspaceId, 'tasks', token],
+      });
+    },
+    onError: (err) => {
+      setTaskError(err instanceof Error ? err.message : 'Failed to delete task');
+    },
   });
 
   const handleDevLogin = async (email: string): Promise<void> => {
@@ -160,6 +235,76 @@ export function WorkspaceConsole(): React.JSX.Element {
               ))}
             </div>
           )}
+
+          <div style={{ marginTop: '20px' }}>
+            <h4 style={{ fontSize: '0.9rem', marginBottom: '8px' }}>Workspace Tasks</h4>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (newTaskTitle.trim()) {
+                  createTaskMutation.mutate(newTaskTitle.trim());
+                }
+              }}
+              style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}
+            >
+              <input
+                type="text"
+                placeholder="New task title..."
+                value={newTaskTitle}
+                onChange={(e) => setNewTaskTitle(e.target.value)}
+                style={{
+                  flex: 1,
+                  padding: '6px 10px',
+                  borderRadius: '6px',
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-color)',
+                }}
+              />
+              <button type="submit" className="btn" disabled={createTaskMutation.isPending}>
+                Add Task
+              </button>
+            </form>
+            {taskError && (
+              <p style={{ color: '#f87171', marginBottom: '8px', fontSize: '0.85rem' }}>
+                {taskError}
+              </p>
+            )}
+            {(tasksQuery.data ?? []).map((task) => (
+              <div key={task.id} className="status-row">
+                <span>{task.title}</span>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <select
+                    value={task.status}
+                    onChange={(e) =>
+                      updateTaskStatusMutation.mutate({
+                        taskId: task.id,
+                        status: e.target.value as TaskStatus,
+                      })
+                    }
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      background: 'var(--bg-primary)',
+                      color: 'var(--text-primary)',
+                      border: '1px solid var(--border-color)',
+                    }}
+                  >
+                    <option value="TODO">TODO</option>
+                    <option value="IN_PROGRESS">IN_PROGRESS</option>
+                    <option value="DONE">DONE</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => deleteTaskMutation.mutate(task.id)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </section>

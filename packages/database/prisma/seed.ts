@@ -132,6 +132,34 @@ async function main(): Promise<void> {
   console.log(
     `  - Workspace: ${globexWorkspace.name} (${globexWorkspace.id}) with Charlie (OWNER) and Diana (VIEWER)`,
   );
+
+  // 5. Seed synthetic workspace-scoped tasks (idempotent by fixed IDs)
+  await prisma.task.upsert({
+    where: { id: 'seed-task-acme-1' },
+    update: {},
+    create: {
+      id: 'seed-task-acme-1',
+      workspaceId: acmeWorkspace.id,
+      title: 'Review synthetic MSA renewal notice',
+      description: 'Verify 60-day notice period in Section 4.2.',
+      status: 'TODO',
+      createdById: alice.id,
+      assigneeId: bob.id,
+    },
+  });
+
+  await prisma.task.upsert({
+    where: { id: 'seed-task-globex-1' },
+    update: {},
+    create: {
+      id: 'seed-task-globex-1',
+      workspaceId: globexWorkspace.id,
+      title: 'Confirm Globex NDA expiration date',
+      description: 'Check confidentiality term in synthetic NDA.',
+      status: 'IN_PROGRESS',
+      createdById: charlie.id,
+    },
+  });
 }
 
 main()

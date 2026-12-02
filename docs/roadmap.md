@@ -15,7 +15,7 @@
 - [x] Next.js and NestJS start locally with database health checks.
 - [x] PostgreSQL + Prisma; repeatable migrations and synthetic multi-tenant seed data.
 - [x] OIDC login plus workspace membership and RBAC.
-- [ ] Task CRUD with workspace authorization, OpenAPI contract and tests.
+- [x] Task CRUD with workspace authorization, OpenAPI contract and tests.
 - [x] CI: format/lint/typecheck/test/build (real working scripts).
 - [x] Document local startup/teardown.
 

@@ -26,6 +26,7 @@ async function bootstrap(): Promise<void> {
     .addTag('Health', 'System and persistence health verification')
     .addTag('Auth', 'OIDC authentication and session identity')
     .addTag('Workspaces', 'Multi-tenant workspace and RBAC membership management')
+    .addTag('Tasks', 'Workspace-scoped task management')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

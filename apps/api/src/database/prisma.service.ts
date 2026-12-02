@@ -17,6 +17,10 @@ export class PrismaService {
     return this.client.workspaceMember;
   }
 
+  public get task(): PrismaClient['task'] {
+    return this.client.task;
+  }
+
   public $queryRaw<T = unknown>(query: TemplateStringsArray, ...values: unknown[]): Promise<T> {
     return this.client.$queryRaw<T>(query, ...values);
   }
