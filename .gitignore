@@ -19,6 +19,7 @@ terraform.tfstate*
 .DS_Store
 *.local
 postgres-data/
+.local-storage/
 *.tsbuildinfo
 next-env.d.ts
 # AI tool runtime state; keep committed .agents/rules, .agents/skills and .agents/agents
