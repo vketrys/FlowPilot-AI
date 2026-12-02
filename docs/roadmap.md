@@ -20,10 +20,10 @@
 - [x] Document local startup/teardown.
 
 ## M2 — Documents and queues
-- [ ] Scoped presigned S3 uploads; local development storage strategy.
-- [ ] Document/version states, outbox, SQS messages, worker retries and DLQ.
-- [ ] Page-aware parsing of synthetic contracts; deduplicated chunks.
-- [ ] Test crash/retry and cross-tenant isolation.
+- [x] Scoped presigned S3 uploads; local development storage strategy.
+- [x] Document/version states, outbox, SQS messages, worker retries and DLQ.
+- [x] Page-aware parsing of synthetic contracts; deduplicated chunks.
+- [x] Test crash/retry and cross-tenant isolation.
 
 ## M3 — RAG
 - [ ] pgvector with workspace-scoped search and citations.

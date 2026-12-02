@@ -66,6 +66,8 @@ model Workspace {
   documentVersions DocumentVersion[]
   documentChunks   DocumentChunk[]
   outboxEvents     OutboxEvent[]
+  aiBudget         WorkspaceAiBudget?
+  aiUsageLogs      AiUsageLog[]
 
   @@map("workspaces")
 }
@@ -160,17 +162,18 @@ model DocumentVersion {
 }
 
 model DocumentChunk {
-  id                String          @id @default(cuid())
-  workspaceId       String          @map("workspace_id")
-  documentVersionId String          @map("document_version_id")
-  pageNumber        Int             @map("page_number")
-  chunkIndex        Int             @map("chunk_index")
+  id                String                       @id @default(cuid())
+  workspaceId       String                       @map("workspace_id")
+  documentVersionId String                       @map("document_version_id")
+  pageNumber        Int                          @map("page_number")
+  chunkIndex        Int                          @map("chunk_index")
   content           String
-  contentHash       String          @map("content_hash")
-  createdAt         DateTime        @default(now()) @map("created_at")
+  contentHash       String                       @map("content_hash")
+  embedding         Unsupported("vector(768)")?
+  createdAt         DateTime                     @default(now()) @map("created_at")
 
-  workspace         Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  documentVersion   DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+  workspace         Workspace                    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  documentVersion   DocumentVersion              @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
 
   @@unique([documentVersionId, pageNumber, chunkIndex])
   @@index([workspaceId])
@@ -196,4 +199,34 @@ model OutboxEvent {
   @@index([status, availableAt])
   @@index([workspaceId])
   @@map("outbox_events")
+}
+
+model WorkspaceAiBudget {
+  id               String    @id @default(cuid())
+  workspaceId      String    @unique @map("workspace_id")
+  dailyTokenLimit  Int       @default(100000) @map("daily_token_limit")
+  monthlyBudgetUsd Float     @default(5.0) @map("monthly_budget_usd")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("workspace_ai_budgets")
+}
+
+model AiUsageLog {
+  id               String    @id @default(cuid())
+  workspaceId      String    @map("workspace_id")
+  userId           String?   @map("user_id")
+  model            String
+  operation        String
+  inputTokens      Int       @map("input_tokens")
+  outputTokens     Int       @map("output_tokens")
+  estimatedCostUsd Float     @map("estimated_cost_usd")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@map("ai_usage_logs")
 }

@@ -217,3 +217,22 @@ export interface InitiateDocumentUploadResponse {
   uploadUrl: string;
   expiresAt: string;
 }
+
+export const FAILURE_CATEGORIES = [
+  'TRANSIENT_STORAGE_ERROR',
+  'RETRY_EXHAUSTED',
+  'PERMANENT_INVALID_FORMAT',
+  'TENANT_MISMATCH',
+] as const;
+export const FailureCategorySchema = z.enum(FAILURE_CATEGORIES);
+export type FailureCategory = z.infer<typeof FailureCategorySchema>;
+
+export const DocumentUploadedEventSchema = z.object({
+  workspaceId: z.string().min(1),
+  documentId: z.string().min(1),
+  documentVersionId: z.string().min(1),
+  storageKey: z.string().min(1),
+  contentType: z.enum(ALLOWED_DOCUMENT_MIME_TYPES),
+  sizeBytes: z.number().int().positive(),
+});
+export type DocumentUploadedEvent = z.infer<typeof DocumentUploadedEventSchema>;
