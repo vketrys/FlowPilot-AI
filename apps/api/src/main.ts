@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { ApiExceptionFilter } from './common/filters/http-exception.filter';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 
@@ -9,6 +10,8 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
+
+  app.useGlobalFilters(new ApiExceptionFilter());
 
   app.enableCors({
     origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
@@ -19,7 +22,10 @@ async function bootstrap(): Promise<void> {
     .setTitle('FlowPilot AI API')
     .setDescription('Modular monolith REST API for FlowPilot AI workspace')
     .setVersion('0.1.0')
+    .addBearerAuth()
     .addTag('Health', 'System and persistence health verification')
+    .addTag('Auth', 'OIDC authentication and session identity')
+    .addTag('Workspaces', 'Multi-tenant workspace and RBAC membership management')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

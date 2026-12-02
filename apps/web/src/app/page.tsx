@@ -1,4 +1,5 @@
 import React from 'react';
+import { WorkspaceConsole } from '../components/workspace-console';
 
 export default function HomePage() {
   return (
@@ -25,6 +26,8 @@ export default function HomePage() {
           workflows backed by strict multi-tenant boundary isolation.
         </p>
       </section>
+
+      <WorkspaceConsole />
 
       <div className="grid">
         <div className="card">
