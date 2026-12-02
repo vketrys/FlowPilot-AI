@@ -104,3 +104,47 @@ export interface ApiErrorEnvelope {
     readonly timestamp: string;
   };
 }
+
+export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'] as const;
+export const TaskStatusSchema = z.enum(TASK_STATUSES);
+export type TaskStatus = z.infer<typeof TaskStatusSchema>;
+
+export interface TaskDto {
+  id: string;
+  workspaceId: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  createdById: string;
+  assigneeId: string | null;
+  dueDate: Date | string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export const CreateTaskSchema = z.object({
+  title: z.string().trim().min(1, 'Title is required').max(200),
+  description: z.string().trim().max(2000).optional(),
+  status: TaskStatusSchema.default('TODO'),
+  assigneeId: z.string().min(1).optional(),
+  dueDate: z.string().datetime().optional(),
+});
+export type CreateTaskInput = z.infer<typeof CreateTaskSchema>;
+
+export const UpdateTaskSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().trim().max(2000).nullable().optional(),
+    status: TaskStatusSchema.optional(),
+    assigneeId: z.string().min(1).nullable().optional(),
+    dueDate: z.string().datetime().nullable().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided for update',
+  });
+export type UpdateTaskInput = z.infer<typeof UpdateTaskSchema>;
+
+export const ListTasksQuerySchema = z.object({
+  status: TaskStatusSchema.optional(),
+});
+export type ListTasksQuery = z.infer<typeof ListTasksQuerySchema>;
