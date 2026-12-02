@@ -148,3 +148,72 @@ export const ListTasksQuerySchema = z.object({
   status: TaskStatusSchema.optional(),
 });
 export type ListTasksQuery = z.infer<typeof ListTasksQuerySchema>;
+
+export const DOCUMENT_STATUSES = [
+  'PENDING_UPLOAD',
+  'UPLOADED',
+  'QUEUED',
+  'PROCESSING',
+  'READY',
+  'FAILED',
+] as const;
+export const DocumentStatusSchema = z.enum(DOCUMENT_STATUSES);
+export type DocumentStatus = z.infer<typeof DocumentStatusSchema>;
+
+export const ALLOWED_DOCUMENT_MIME_TYPES = ['application/pdf', 'text/plain'] as const;
+export const MAX_DOCUMENT_SIZE_BYTES = 25 * 1024 * 1024; // 25 MiB
+
+export const InitiateDocumentUploadSchema = z.object({
+  title: z.string().trim().min(1, 'Document title is required').max(200),
+  fileName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .regex(/^[a-zA-Z0-9._-]+$/, 'File name contains unsupported characters'),
+  contentType: z.enum(ALLOWED_DOCUMENT_MIME_TYPES),
+  sizeBytes: z.number().int().positive().max(MAX_DOCUMENT_SIZE_BYTES),
+});
+export type InitiateDocumentUploadInput = z.infer<typeof InitiateDocumentUploadSchema>;
+
+export const CompleteDocumentUploadSchema = z.object({
+  checksumSha256: z
+    .string()
+    .regex(/^[a-fA-F0-9]{64}$/)
+    .optional(),
+});
+export type CompleteDocumentUploadInput = z.infer<typeof CompleteDocumentUploadSchema>;
+
+export interface DocumentVersionDto {
+  id: string;
+  workspaceId: string;
+  documentId: string;
+  versionNumber: number;
+  status: DocumentStatus;
+  storageKey: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  checksumSha256: string | null;
+  failureCategory: string | null;
+  errorMessage: string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface DocumentDto {
+  id: string;
+  workspaceId: string;
+  title: string;
+  createdById: string;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+  versions?: DocumentVersionDto[];
+}
+
+export interface InitiateDocumentUploadResponse {
+  document: DocumentDto;
+  version: DocumentVersionDto;
+  uploadUrl: string;
+  expiresAt: string;
+}

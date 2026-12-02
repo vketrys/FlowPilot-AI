@@ -9,7 +9,7 @@ import * as path from 'path';
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.useGlobalFilters(new ApiExceptionFilter());
 
@@ -27,6 +27,7 @@ async function bootstrap(): Promise<void> {
     .addTag('Auth', 'OIDC authentication and session identity')
     .addTag('Workspaces', 'Multi-tenant workspace and RBAC membership management')
     .addTag('Tasks', 'Workspace-scoped task management')
+    .addTag('Documents', 'Workspace-scoped document upload and versioning')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

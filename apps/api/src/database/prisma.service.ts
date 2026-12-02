@@ -21,6 +21,33 @@ export class PrismaService {
     return this.client.task;
   }
 
+  public get document(): PrismaClient['document'] {
+    return this.client.document;
+  }
+
+  public get documentVersion(): PrismaClient['documentVersion'] {
+    return this.client.documentVersion;
+  }
+
+  public get documentChunk(): PrismaClient['documentChunk'] {
+    return this.client.documentChunk;
+  }
+
+  public get outboxEvent(): PrismaClient['outboxEvent'] {
+    return this.client.outboxEvent;
+  }
+
+  public $transaction<T>(
+    fn: (
+      tx: Omit<
+        PrismaClient,
+        '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'
+      >,
+    ) => Promise<T>,
+  ): Promise<T> {
+    return this.client.$transaction(fn);
+  }
+
   public $queryRaw<T = unknown>(query: TemplateStringsArray, ...values: unknown[]): Promise<T> {
     return this.client.$queryRaw<T>(query, ...values);
   }

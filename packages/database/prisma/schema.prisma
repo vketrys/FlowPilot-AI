@@ -22,6 +22,21 @@ enum TaskStatus {
   DONE
 }
 
+enum DocumentStatus {
+  PENDING_UPLOAD
+  UPLOADED
+  QUEUED
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+}
+
 model User {
   id          String            @id @default(cuid())
   email       String            @unique
@@ -33,6 +48,7 @@ model User {
   memberships   WorkspaceMember[]
   createdTasks  Task[]            @relation("TaskCreatedBy")
   assignedTasks Task[]            @relation("TaskAssignee")
+  documents     Document[]        @relation("DocumentCreatedBy")
 
   @@map("users")
 }
@@ -44,8 +60,12 @@ model Workspace {
   createdAt DateTime          @default(now()) @map("created_at")
   updatedAt DateTime          @updatedAt @map("updated_at")
 
-  members   WorkspaceMember[]
-  tasks     Task[]
+  members          WorkspaceMember[]
+  tasks            Task[]
+  documents        Document[]
+  documentVersions DocumentVersion[]
+  documentChunks   DocumentChunk[]
+  outboxEvents     OutboxEvent[]
 
   @@map("workspaces")
 }
@@ -95,4 +115,85 @@ model Task {
   @@index([workspaceId])
   @@index([workspaceId, status])
   @@map("tasks")
+}
+
+model Document {
+  id          String            @id @default(cuid())
+  workspaceId String            @map("workspace_id")
+  title       String
+  createdById String            @map("created_by_id")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy   User              @relation("DocumentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  versions    DocumentVersion[]
+
+  @@index([workspaceId])
+  @@map("documents")
+}
+
+model DocumentVersion {
+  id              String          @id @default(cuid())
+  workspaceId     String          @map("workspace_id")
+  documentId      String          @map("document_id")
+  versionNumber   Int             @map("version_number")
+  status          DocumentStatus  @default(PENDING_UPLOAD)
+  storageKey      String          @unique @map("storage_key")
+  fileName        String          @map("file_name")
+  contentType     String          @map("content_type")
+  sizeBytes       Int             @map("size_bytes")
+  checksumSha256  String?         @map("checksum_sha256")
+  failureCategory String?         @map("failure_category")
+  errorMessage    String?         @map("error_message")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  document        Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunks          DocumentChunk[]
+
+  @@unique([documentId, versionNumber])
+  @@index([workspaceId])
+  @@index([workspaceId, status])
+  @@map("document_versions")
+}
+
+model DocumentChunk {
+  id                String          @id @default(cuid())
+  workspaceId       String          @map("workspace_id")
+  documentVersionId String          @map("document_version_id")
+  pageNumber        Int             @map("page_number")
+  chunkIndex        Int             @map("chunk_index")
+  content           String
+  contentHash       String          @map("content_hash")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  workspace         Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  documentVersion   DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([documentVersionId, pageNumber, chunkIndex])
+  @@index([workspaceId])
+  @@index([documentVersionId])
+  @@map("document_chunks")
+}
+
+model OutboxEvent {
+  id            String       @id @default(cuid())
+  workspaceId   String       @map("workspace_id")
+  aggregateType String       @map("aggregate_type")
+  aggregateId   String       @map("aggregate_id")
+  eventType     String       @map("event_type")
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  availableAt   DateTime     @default(now()) @map("available_at")
+  publishedAt   DateTime?    @map("published_at")
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  workspace     Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([status, availableAt])
+  @@index([workspaceId])
+  @@map("outbox_events")
 }
