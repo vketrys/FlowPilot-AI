@@ -217,3 +217,49 @@ export interface InitiateDocumentUploadResponse {
   uploadUrl: string;
   expiresAt: string;
 }
+
+export const FAILURE_CATEGORIES = [
+  'TRANSIENT_STORAGE_ERROR',
+  'RETRY_EXHAUSTED',
+  'PERMANENT_INVALID_FORMAT',
+  'TENANT_MISMATCH',
+] as const;
+export const FailureCategorySchema = z.enum(FAILURE_CATEGORIES);
+export type FailureCategory = z.infer<typeof FailureCategorySchema>;
+
+export const DocumentUploadedEventSchema = z.object({
+  workspaceId: z.string().min(1),
+  documentId: z.string().min(1),
+  documentVersionId: z.string().min(1),
+  storageKey: z.string().min(1),
+  contentType: z.enum(ALLOWED_DOCUMENT_MIME_TYPES),
+  sizeBytes: z.number().int().positive(),
+});
+export type DocumentUploadedEvent = z.infer<typeof DocumentUploadedEventSchema>;
+
+export const RagAskSchema = z.object({
+  question: z.string().trim().min(3, 'Question must be at least 3 characters').max(1000),
+  topK: z.number().int().min(1).max(10).default(5),
+  documentId: z.string().min(1).optional(),
+});
+export type RagAskInput = z.infer<typeof RagAskSchema>;
+
+export interface RagCitationDto {
+  documentId: string;
+  documentTitle: string;
+  pageNumber: number;
+  snippet: string;
+  score: number;
+}
+
+export interface RagAskResponseDto {
+  answer: string;
+  grounded: boolean;
+  citations: RagCitationDto[];
+  model: string;
+  usage: {
+    inputTokens: number;
+    outputTokens: number;
+    estimatedCostUsd: number;
+  };
+}

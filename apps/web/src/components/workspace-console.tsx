@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AuthenticatedUser,
+  RagAskResponseDto,
   TaskDto,
   TaskStatus,
   WorkspaceMemberDto,
@@ -45,6 +46,9 @@ export function WorkspaceConsole(): React.JSX.Element {
   const [token, setToken] = useState<string | null>(null);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
   const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [ragQuestion, setRagQuestion] = useState('');
+  const [ragAnswer, setRagAnswer] = useState<RagAskResponseDto | null>(null);
+  const [ragError, setRagError] = useState<string | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [taskError, setTaskError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -126,6 +130,21 @@ export function WorkspaceConsole(): React.JSX.Element {
     },
     onError: (err) => {
       setTaskError(err instanceof Error ? err.message : 'Failed to delete task');
+    },
+  });
+
+  const ragAskMutation = useMutation({
+    mutationFn: (question: string) =>
+      apiFetch<RagAskResponseDto>(`/workspaces/${activeWorkspaceId}/rag/ask`, token!, {
+        method: 'POST',
+        body: { question, topK: 5 },
+      }),
+    onSuccess: (data) => {
+      setRagError(null);
+      setRagAnswer(data);
+    },
+    onError: (err) => {
+      setRagError(err instanceof Error ? err.message : 'Failed to ask workspace documents');
     },
   });
 
@@ -304,6 +323,66 @@ export function WorkspaceConsole(): React.JSX.Element {
                 </div>
               </div>
             ))}
+          </div>
+
+          <div style={{ marginTop: '24px' }}>
+            <h4 style={{ fontSize: '0.9rem', marginBottom: '8px' }}>
+              Ask Workspace Documents (RAG)
+            </h4>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (ragQuestion.trim().length >= 3) {
+                  ragAskMutation.mutate(ragQuestion.trim());
+                }
+              }}
+              style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}
+            >
+              <input
+                type="text"
+                placeholder="Ask a question about uploaded contracts..."
+                value={ragQuestion}
+                onChange={(e) => setRagQuestion(e.target.value)}
+                style={{
+                  flex: 1,
+                  padding: '6px 10px',
+                  borderRadius: '6px',
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-color)',
+                }}
+              />
+              <button type="submit" className="btn" disabled={ragAskMutation.isPending}>
+                {ragAskMutation.isPending ? 'Searching...' : 'Ask'}
+              </button>
+            </form>
+            {ragError && (
+              <p style={{ color: '#f87171', marginBottom: '8px', fontSize: '0.85rem' }}>
+                {ragError}
+              </p>
+            )}
+            {ragAnswer && (
+              <div
+                style={{
+                  padding: '12px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border-color)',
+                  background: 'var(--bg-primary)',
+                }}
+              >
+                <p style={{ marginBottom: '8px' }}>{ragAnswer.answer}</p>
+                {ragAnswer.citations.length > 0 && (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                    <strong>Citations:</strong>
+                    {ragAnswer.citations.map((c) => (
+                      <div key={`${c.documentId}:${c.pageNumber}`}>
+                        {c.documentTitle} (p.{c.pageNumber}) — &ldquo;{c.snippet}&rdquo;
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
