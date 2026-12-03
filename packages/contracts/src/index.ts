@@ -263,3 +263,74 @@ export interface RagAskResponseDto {
     estimatedCostUsd: number;
   };
 }
+
+export const PROPOSAL_STATUSES = [
+  'PROPOSED',
+  'PENDING_APPROVAL',
+  'APPROVED',
+  'DENIED',
+  'EXPIRED',
+  'EXECUTED',
+  'FAILED',
+] as const;
+export const ProposalStatusSchema = z.enum(PROPOSAL_STATUSES);
+export type ProposalStatus = z.infer<typeof ProposalStatusSchema>;
+
+export const AGENT_RUN_STATUSES = ['RUNNING', 'COMPLETED', 'FAILED'] as const;
+export const AgentRunStatusSchema = z.enum(AGENT_RUN_STATUSES);
+export type AgentRunStatus = z.infer<typeof AgentRunStatusSchema>;
+
+export const ALLOWED_WRITE_TOOLS = ['create_task'] as const;
+export const AllowedWriteToolSchema = z.enum(ALLOWED_WRITE_TOOLS);
+export type AllowedWriteTool = z.infer<typeof AllowedWriteToolSchema>;
+
+export const StartAgentRunSchema = z.object({
+  goal: z.string().trim().min(3, 'Agent goal must be at least 3 characters').max(1000),
+  maxSteps: z.number().int().min(1).max(6).default(4),
+  documentId: z.string().min(1).optional(),
+});
+export type StartAgentRunInput = z.infer<typeof StartAgentRunSchema>;
+
+export interface ActionProposalDto {
+  id: string;
+  workspaceId: string;
+  agentRunId: string;
+  requestedById: string;
+  decidedById: string | null;
+  toolName: string;
+  argumentsJson: unknown;
+  argumentsHash: string;
+  idempotencyKey: string;
+  status: ProposalStatus;
+  expiresAt: Date | string;
+  decidedAt: Date | string | null;
+  executedAt: Date | string | null;
+  resultJson: unknown | null;
+  errorMessage: string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface AgentRunDto {
+  id: string;
+  workspaceId: string;
+  requestedById: string;
+  goal: string;
+  status: AgentRunStatus;
+  stepsUsed: number;
+  summary: string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+  proposals?: ActionProposalDto[];
+}
+
+export interface AuditEventDto {
+  id: string;
+  workspaceId: string;
+  actorUserId: string;
+  eventType: string;
+  entityType: string;
+  entityId: string;
+  metadata: unknown;
+  createdAt: Date | string;
+}

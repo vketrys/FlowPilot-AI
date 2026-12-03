@@ -31,10 +31,10 @@
 - [x] Synthetic evaluation dataset; retrieval/citation baselines.
 
 ## M4 — Agentic actions
-- [ ] Structured read tools and bounded agent runs.
-- [ ] Write proposals and explicit immutable approval flows.
-- [ ] Race tests; malicious document/prompt injection fixtures.
-- [ ] Audit trail and human-friendly agent activity UI.
+- [x] Structured read tools and bounded agent runs.
+- [x] Write proposals and explicit immutable approval flows.
+- [x] Race tests; malicious document/prompt injection fixtures.
+- [x] Audit trail and human-friendly agent activity UI.
 
 ## M5 — Cloud and portfolio polish
 - [ ] Docker and AWS ECS/RDS/S3/SQS infrastructure with Terraform.

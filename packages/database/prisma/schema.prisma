@@ -37,6 +37,22 @@ enum OutboxStatus {
   FAILED
 }
 
+enum AgentRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ProposalStatus {
+  PROPOSED
+  PENDING_APPROVAL
+  APPROVED
+  DENIED
+  EXPIRED
+  EXECUTED
+  FAILED
+}
+
 model User {
   id          String            @id @default(cuid())
   email       String            @unique
@@ -68,6 +84,9 @@ model Workspace {
   outboxEvents     OutboxEvent[]
   aiBudget         WorkspaceAiBudget?
   aiUsageLogs      AiUsageLog[]
+  agentRuns        AgentRun[]
+  actionProposals  ActionProposal[]
+  auditEvents      AuditEvent[]
 
   @@map("workspaces")
 }
@@ -229,4 +248,65 @@ model AiUsageLog {
 
   @@index([workspaceId, createdAt])
   @@map("ai_usage_logs")
+}
+
+model AgentRun {
+  id            String           @id @default(cuid())
+  workspaceId   String           @map("workspace_id")
+  requestedById String           @map("requested_by_id")
+  goal          String
+  status        AgentRunStatus   @default(RUNNING)
+  stepsUsed     Int              @default(0) @map("steps_used")
+  summary       String?
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  workspace     Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  proposals     ActionProposal[]
+
+  @@index([workspaceId, createdAt])
+  @@map("agent_runs")
+}
+
+model ActionProposal {
+  id             String         @id @default(cuid())
+  workspaceId    String         @map("workspace_id")
+  agentRunId     String         @map("agent_run_id")
+  requestedById  String         @map("requested_by_id")
+  decidedById    String?        @map("decided_by_id")
+  toolName       String         @map("tool_name")
+  argumentsJson  Json           @map("arguments_json")
+  argumentsHash  String         @map("arguments_hash")
+  idempotencyKey String         @map("idempotency_key")
+  status         ProposalStatus @default(PENDING_APPROVAL)
+  expiresAt      DateTime       @map("expires_at")
+  decidedAt      DateTime?      @map("decided_at")
+  executedAt     DateTime?      @map("executed_at")
+  resultJson     Json?          @map("result_json")
+  errorMessage   String?        @map("error_message")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  workspace      Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agentRun       AgentRun       @relation(fields: [agentRunId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, status])
+  @@map("action_proposals")
+}
+
+model AuditEvent {
+  id          String    @id @default(cuid())
+  workspaceId String    @map("workspace_id")
+  actorUserId String    @map("actor_user_id")
+  eventType   String    @map("event_type")
+  entityType  String    @map("entity_type")
+  entityId    String    @map("entity_id")
+  metadata    Json
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@map("audit_events")
 }
