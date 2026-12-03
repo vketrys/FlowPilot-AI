@@ -37,6 +37,14 @@ export class PrismaService {
     return this.client.outboxEvent;
   }
 
+  public get workspaceAiBudget(): PrismaClient['workspaceAiBudget'] {
+    return this.client.workspaceAiBudget;
+  }
+
+  public get aiUsageLog(): PrismaClient['aiUsageLog'] {
+    return this.client.aiUsageLog;
+  }
+
   public $transaction<T>(
     fn: (
       tx: Omit<

@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 export const EMBEDDING_DIMENSION = 768;
 
 export interface TokenUsage {
@@ -18,10 +16,14 @@ export interface EmbeddingProvider {
   embedTexts(texts: string[]): Promise<EmbeddingResult>;
 }
 
+export interface StructuredSchema<T> {
+  parse(input: unknown): T;
+}
+
 export interface StructuredGenerationParams<T> {
   readonly systemPrompt: string;
   readonly userPrompt: string;
-  readonly schema: z.ZodType<T>;
+  readonly schema: StructuredSchema<T>;
   readonly maxOutputTokens?: number;
   readonly timeoutMs?: number;
 }

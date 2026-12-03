@@ -26,9 +26,9 @@
 - [x] Test crash/retry and cross-tenant isolation.
 
 ## M3 — RAG
-- [ ] pgvector with workspace-scoped search and citations.
-- [ ] Gemini API provider and budget guardrails.
-- [ ] Synthetic evaluation dataset; retrieval/citation baselines.
+- [x] pgvector with workspace-scoped search and citations.
+- [x] Gemini API provider and budget guardrails.
+- [x] Synthetic evaluation dataset; retrieval/citation baselines.
 
 ## M4 — Agentic actions
 - [ ] Structured read tools and bounded agent runs.

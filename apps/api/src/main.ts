@@ -28,6 +28,7 @@ async function bootstrap(): Promise<void> {
     .addTag('Workspaces', 'Multi-tenant workspace and RBAC membership management')
     .addTag('Tasks', 'Workspace-scoped task management')
     .addTag('Documents', 'Workspace-scoped document upload and versioning')
+    .addTag('RAG', 'Workspace-scoped retrieval-augmented Q&A with citations')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
