@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
+import { AgentModule } from './agent/agent.module';
 import { AiModule } from './ai/ai.module';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './database/database.module';
 import { DocumentsModule } from './documents/documents.module';
@@ -14,6 +16,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
   imports: [
     DatabaseModule,
     AiModule,
+    AuditModule,
     StorageModule,
     AuthModule,
     TenancyModule,
@@ -21,6 +24,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     TasksModule,
     DocumentsModule,
     RagModule,
+    AgentModule,
     HealthModule,
   ],
 })

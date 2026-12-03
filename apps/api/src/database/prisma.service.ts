@@ -45,6 +45,18 @@ export class PrismaService {
     return this.client.aiUsageLog;
   }
 
+  public get agentRun(): PrismaClient['agentRun'] {
+    return this.client.agentRun;
+  }
+
+  public get actionProposal(): PrismaClient['actionProposal'] {
+    return this.client.actionProposal;
+  }
+
+  public get auditEvent(): PrismaClient['auditEvent'] {
+    return this.client.auditEvent;
+  }
+
   public $transaction<T>(
     fn: (
       tx: Omit<

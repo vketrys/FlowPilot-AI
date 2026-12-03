@@ -3,6 +3,9 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ActionProposalDto,
+  AgentRunDto,
+  AuditEventDto,
   AuthenticatedUser,
   RagAskResponseDto,
   TaskDto,
@@ -49,6 +52,8 @@ export function WorkspaceConsole(): React.JSX.Element {
   const [ragQuestion, setRagQuestion] = useState('');
   const [ragAnswer, setRagAnswer] = useState<RagAskResponseDto | null>(null);
   const [ragError, setRagError] = useState<string | null>(null);
+  const [agentGoal, setAgentGoal] = useState('');
+  const [agentError, setAgentError] = useState<string | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [taskError, setTaskError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -145,6 +150,72 @@ export function WorkspaceConsole(): React.JSX.Element {
     },
     onError: (err) => {
       setRagError(err instanceof Error ? err.message : 'Failed to ask workspace documents');
+    },
+  });
+
+  const activeRole = workspacesQuery.data?.find((w) => w.id === activeWorkspaceId)?.role;
+  const canViewAudit = activeRole === 'OWNER' || activeRole === 'ADMIN';
+
+  const proposalsQuery = useQuery({
+    queryKey: ['workspaces', activeWorkspaceId, 'proposals', token],
+    queryFn: () =>
+      apiFetch<ActionProposalDto[]>(`/workspaces/${activeWorkspaceId}/agent/proposals`, token!),
+    enabled: Boolean(token && activeWorkspaceId),
+  });
+
+  const auditEventsQuery = useQuery({
+    queryKey: ['workspaces', activeWorkspaceId, 'audit-events', token],
+    queryFn: () =>
+      apiFetch<AuditEventDto[]>(`/workspaces/${activeWorkspaceId}/audit-events`, token!),
+    enabled: Boolean(token && activeWorkspaceId && canViewAudit),
+  });
+
+  const startAgentRunMutation = useMutation({
+    mutationFn: (goal: string) =>
+      apiFetch<AgentRunDto>(`/workspaces/${activeWorkspaceId}/agent/runs`, token!, {
+        method: 'POST',
+        body: { goal, maxSteps: 4 },
+      }),
+    onSuccess: () => {
+      setAgentGoal('');
+      setAgentError(null);
+      void queryClient.invalidateQueries({
+        queryKey: ['workspaces', activeWorkspaceId, 'proposals', token],
+      });
+      if (canViewAudit) {
+        void queryClient.invalidateQueries({
+          queryKey: ['workspaces', activeWorkspaceId, 'audit-events', token],
+        });
+      }
+    },
+    onError: (err) => {
+      setAgentError(err instanceof Error ? err.message : 'Failed to start agent run');
+    },
+  });
+
+  const decideProposalMutation = useMutation({
+    mutationFn: ({ proposalId, decision }: { proposalId: string; decision: 'approve' | 'deny' }) =>
+      apiFetch<ActionProposalDto>(
+        `/workspaces/${activeWorkspaceId}/agent/proposals/${proposalId}/${decision}`,
+        token!,
+        { method: 'POST' },
+      ),
+    onSuccess: () => {
+      setAgentError(null);
+      void queryClient.invalidateQueries({
+        queryKey: ['workspaces', activeWorkspaceId, 'proposals', token],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['workspaces', activeWorkspaceId, 'tasks', token],
+      });
+      if (canViewAudit) {
+        void queryClient.invalidateQueries({
+          queryKey: ['workspaces', activeWorkspaceId, 'audit-events', token],
+        });
+      }
+    },
+    onError: (err) => {
+      setAgentError(err instanceof Error ? err.message : 'Failed to update proposal');
     },
   });
 
@@ -384,6 +455,103 @@ export function WorkspaceConsole(): React.JSX.Element {
               </div>
             )}
           </div>
+
+          <div style={{ marginTop: '24px' }}>
+            <h4 style={{ fontSize: '0.9rem', marginBottom: '8px' }}>
+              Agent Proposals &amp; Human Approvals
+            </h4>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (agentGoal.trim().length >= 3) {
+                  startAgentRunMutation.mutate(agentGoal.trim());
+                }
+              }}
+              style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}
+            >
+              <input
+                type="text"
+                placeholder="Ask agent to propose follow-up tasks..."
+                value={agentGoal}
+                onChange={(e) => setAgentGoal(e.target.value)}
+                style={{
+                  flex: 1,
+                  padding: '6px 10px',
+                  borderRadius: '6px',
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-color)',
+                }}
+              />
+              <button type="submit" className="btn" disabled={startAgentRunMutation.isPending}>
+                {startAgentRunMutation.isPending ? 'Running...' : 'Propose Tasks'}
+              </button>
+            </form>
+            {agentError && (
+              <p style={{ color: '#f87171', marginBottom: '8px', fontSize: '0.85rem' }}>
+                {agentError}
+              </p>
+            )}
+            {(proposalsQuery.data ?? []).map((proposal) => {
+              const args = proposal.argumentsJson as { title?: string; description?: string };
+              return (
+                <div key={proposal.id} className="status-row">
+                  <div>
+                    <strong>{proposal.toolName}</strong>: {args.title ?? '(untitled)'}{' '}
+                    <span className="badge">{proposal.status}</span>
+                  </div>
+                  {proposal.status === 'PENDING_APPROVAL' && (
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={decideProposalMutation.isPending}
+                        onClick={() =>
+                          decideProposalMutation.mutate({
+                            proposalId: proposal.id,
+                            decision: 'approve',
+                          })
+                        }
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={decideProposalMutation.isPending}
+                        onClick={() =>
+                          decideProposalMutation.mutate({
+                            proposalId: proposal.id,
+                            decision: 'deny',
+                          })
+                        }
+                      >
+                        Deny
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {canViewAudit && (
+            <div style={{ marginTop: '24px' }}>
+              <h4 style={{ fontSize: '0.9rem', marginBottom: '8px' }}>
+                Workspace Audit Trail (OWNER/ADMIN)
+              </h4>
+              {(auditEventsQuery.data ?? []).map((evt) => (
+                <div key={evt.id} className="status-row">
+                  <span>
+                    <code>{evt.eventType}</code> ({evt.entityType}: {evt.entityId})
+                  </span>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                    {new Date(evt.createdAt).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </section>
