@@ -1,0 +1,53 @@
+name: Deploy to AWS (Manual Gate)
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Docker image tag to build and deploy'
+        required: true
+        default: 'latest'
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: Build & Deploy to ECS
+    runs-on: ubuntu-latest
+    # Configure GitHub Environment "production" with Required Reviewers to enforce manual confirmation
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push API, Worker, and Web images
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          docker build -f apps/api/Dockerfile -t $ECR_REGISTRY/flowpilot-prod-api:$IMAGE_TAG .
+          docker build -f apps/worker/Dockerfile -t $ECR_REGISTRY/flowpilot-prod-worker:$IMAGE_TAG .
+          docker build -f apps/web/Dockerfile -t $ECR_REGISTRY/flowpilot-prod-web:$IMAGE_TAG .
+          docker push $ECR_REGISTRY/flowpilot-prod-api:$IMAGE_TAG
+          docker push $ECR_REGISTRY/flowpilot-prod-worker:$IMAGE_TAG
+          docker push $ECR_REGISTRY/flowpilot-prod-web:$IMAGE_TAG
+
+      - name: Force new ECS deployment
+        env:
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER_NAME || 'flowpilot-prod-cluster' }}
+        run: |
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service api --force-new-deployment || true
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service worker --force-new-deployment || true
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service web --force-new-deployment || true

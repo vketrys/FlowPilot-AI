@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { initOpenTelemetry } from './observability/otel';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/filters/http-exception.filter';
 import * as dotenv from 'dotenv';
@@ -7,6 +8,7 @@ import * as path from 'path';
 
 // Load root .env in local development
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+initOpenTelemetry('flowpilot-api');
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { rawBody: true });
