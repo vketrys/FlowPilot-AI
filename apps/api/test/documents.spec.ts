@@ -229,6 +229,8 @@ describe('Documents Upload, Storage Signing & Transactional Outbox (HTTP)', () =
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
+    process.env.ALLOW_DEV_AUTH = 'true';
+    process.env.OIDC_DEV_SECRET = 'test-only-secret-at-least-32-characters-long';
     delete process.env.S3_BUCKET;
     tempStorageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'flowpilot-storage-'));
     process.env.LOCAL_STORAGE_DIR = tempStorageDir;

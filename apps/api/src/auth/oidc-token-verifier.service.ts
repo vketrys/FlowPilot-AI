@@ -2,23 +2,29 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { createRemoteJWKSet, JWTPayload, jwtVerify, SignJWT } from 'jose';
 import { OidcTokenVerifier, VerifiedOidcClaims } from './auth.types';
 
-const DEV_DEFAULT_SECRET = 'flowpilot-local-dev-only-secret-change-in-prod';
+const MIN_DEV_SECRET_LENGTH = 32;
 
 @Injectable()
 export class OidcTokenVerifierService implements OidcTokenVerifier {
   private remoteJwks?: ReturnType<typeof createRemoteJWKSet>;
 
+  public isDevAuthEnabled(): boolean {
+    const nodeEnv = process.env.NODE_ENV;
+    return (
+      process.env.ALLOW_DEV_AUTH === 'true' && (nodeEnv === 'development' || nodeEnv === 'test')
+    );
+  }
+
   public async verifyBearerToken(token: string): Promise<VerifiedOidcClaims> {
     const issuerUrl = process.env.OIDC_ISSUER_URL;
     const audience = process.env.OIDC_AUDIENCE || 'flowpilot-api';
-    const nodeEnv = process.env.NODE_ENV || 'development';
 
     if (issuerUrl) {
       return this.verifyWithRemoteJwks(token, issuerUrl, audience);
     }
 
-    if (nodeEnv === 'production') {
-      throw new UnauthorizedException('OIDC_ISSUER_URL is not configured');
+    if (!this.isDevAuthEnabled()) {
+      throw new UnauthorizedException('OIDC authentication is required');
     }
 
     return this.verifyDevToken(token, audience);
@@ -29,9 +35,8 @@ export class OidcTokenVerifierService implements OidcTokenVerifier {
     email: string;
     name?: string | null;
   }): Promise<string> {
-    const nodeEnv = process.env.NODE_ENV || 'development';
-    if (nodeEnv === 'production') {
-      throw new UnauthorizedException('Dev token signing is disabled in production');
+    if (!this.isDevAuthEnabled()) {
+      throw new UnauthorizedException('Dev token signing is disabled');
     }
 
     const secret = this.getDevSecret();
@@ -60,6 +65,12 @@ export class OidcTokenVerifierService implements OidcTokenVerifier {
       const jwksUri =
         process.env.OIDC_JWKS_URI || `${issuerUrl.replace(/\/$/, '')}/.well-known/jwks.json`;
 
+      if (process.env.NODE_ENV === 'production') {
+        if (!issuerUrl.startsWith('https://') || !jwksUri.startsWith('https://')) {
+          throw new UnauthorizedException('OIDC issuer and JWKS URI must use HTTPS in production');
+        }
+      }
+
       if (!this.remoteJwks) {
         this.remoteJwks = createRemoteJWKSet(new URL(jwksUri));
       }
@@ -67,6 +78,7 @@ export class OidcTokenVerifierService implements OidcTokenVerifier {
       const { payload } = await jwtVerify(token, this.remoteJwks, {
         issuer: issuerUrl,
         audience,
+        algorithms: ['RS256', 'ES256'],
       });
 
       return this.extractClaims(payload, issuerUrl);
@@ -80,6 +92,7 @@ export class OidcTokenVerifierService implements OidcTokenVerifier {
       const { payload } = await jwtVerify(token, this.getDevSecret(), {
         issuer: 'flowpilot-local-dev',
         audience,
+        algorithms: ['HS256'],
       });
 
       return this.extractClaims(payload, 'flowpilot-local-dev');
@@ -89,7 +102,12 @@ export class OidcTokenVerifierService implements OidcTokenVerifier {
   }
 
   private getDevSecret(): Uint8Array {
-    const raw = process.env.OIDC_DEV_SECRET || DEV_DEFAULT_SECRET;
+    const raw = process.env.OIDC_DEV_SECRET;
+    if (!raw || raw.length < MIN_DEV_SECRET_LENGTH) {
+      throw new UnauthorizedException(
+        `OIDC_DEV_SECRET must be explicitly configured (min ${MIN_DEV_SECRET_LENGTH} chars) when ALLOW_DEV_AUTH=true`,
+      );
+    }
     return new TextEncoder().encode(raw);
   }
 

@@ -45,9 +45,29 @@ export class IngestionProcessor {
       where: { id: event.documentVersionId },
     });
 
-    if (!version || version.workspaceId !== event.workspaceId) {
-      await this.queue.sendToDlq(message, 'TENANT_MISMATCH: version missing or workspace mismatch');
+    const expectedPrefix = version
+      ? `workspaces/${version.workspaceId}/documents/${version.documentId}/versions/${version.id}/`
+      : '';
+
+    if (
+      !version ||
+      version.workspaceId !== event.workspaceId ||
+      version.documentId !== event.documentId ||
+      version.storageKey !== event.storageKey ||
+      version.contentType !== event.contentType ||
+      !version.storageKey.startsWith(expectedPrefix)
+    ) {
+      await this.queue.sendToDlq(
+        message,
+        'TENANT_MISMATCH: version missing, workspace/document mismatch, or storageKey mismatch',
+      );
       return 'DLQ';
+    }
+
+    // Idempotent skip for duplicate deliveries on already-READY versions
+    if (version.status === 'READY') {
+      await this.queue.ack(message);
+      return 'READY';
     }
 
     await this.prisma.documentVersion.update({
@@ -60,8 +80,9 @@ export class IngestionProcessor {
     });
 
     try {
-      const bytes = await this.storage.getObjectBytes(event.storageKey);
-      const chunks = await parseDocumentToChunks(bytes, event.contentType);
+      // Always read from authoritative DB storageKey and contentType, never queue payload copies
+      const bytes = await this.storage.getObjectBytes(version.storageKey);
+      const chunks = await parseDocumentToChunks(bytes, version.contentType);
       const embedResult = this.embeddingProvider
         ? await this.embeddingProvider.embedTexts(chunks.map((c) => c.content))
         : null;
@@ -82,7 +103,7 @@ export class IngestionProcessor {
               contentHash: chunk.contentHash,
             },
             create: {
-              workspaceId: event.workspaceId,
+              workspaceId: version.workspaceId,
               documentVersionId: version.id,
               pageNumber: chunk.pageNumber,
               chunkIndex: chunk.chunkIndex,
@@ -100,7 +121,7 @@ export class IngestionProcessor {
             await txWithRaw.$executeRaw`
               UPDATE "document_chunks"
               SET "embedding" = ${vectorLiteral}::vector
-              WHERE "id" = ${saved.id} AND "workspace_id" = ${event.workspaceId}
+              WHERE "id" = ${saved.id} AND "workspace_id" = ${version.workspaceId}
             `;
           }
         }

@@ -177,6 +177,8 @@ describe('Auth, Workspace Tenancy & RBAC (HTTP)', () => {
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
+    process.env.ALLOW_DEV_AUTH = 'true';
+    process.env.OIDC_DEV_SECRET = 'test-only-secret-at-least-32-characters-long';
 
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
@@ -192,6 +194,8 @@ describe('Auth, Workspace Tenancy & RBAC (HTTP)', () => {
 
   beforeEach(() => {
     process.env.NODE_ENV = 'test';
+    process.env.ALLOW_DEV_AUTH = 'true';
+    process.env.OIDC_DEV_SECRET = 'test-only-secret-at-least-32-characters-long';
     fakePrisma.resetMemberships();
   });
 
@@ -212,8 +216,22 @@ describe('Auth, Workspace Tenancy & RBAC (HTTP)', () => {
     expect(res.body.error.code).toBe('UNAUTHORIZED');
   });
 
-  it('blocks dev-login in production', async () => {
+  it('blocks dev-login in production, when ALLOW_DEV_AUTH is unset, or when NODE_ENV is unset', async () => {
     process.env.NODE_ENV = 'production';
+    await request(app.getHttpServer())
+      .post('/auth/dev-login')
+      .send({ email: 'alice@acme.com' })
+      .expect(403);
+
+    process.env.NODE_ENV = 'test';
+    delete process.env.ALLOW_DEV_AUTH;
+    await request(app.getHttpServer())
+      .post('/auth/dev-login')
+      .send({ email: 'alice@acme.com' })
+      .expect(403);
+
+    delete process.env.NODE_ENV;
+    process.env.ALLOW_DEV_AUTH = 'true';
     await request(app.getHttpServer())
       .post('/auth/dev-login')
       .send({ email: 'alice@acme.com' })
