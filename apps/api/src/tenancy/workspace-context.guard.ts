@@ -53,10 +53,12 @@ export class WorkspaceContextGuard implements CanActivate {
       context.getClass(),
     ]);
 
-    if (requiredRoles && requiredRoles.length > 0) {
-      if (!hasAllowedRole(membership.role, requiredRoles)) {
-        throw new ForbiddenException('Insufficient workspace role permissions');
-      }
+    if (!requiredRoles || requiredRoles.length === 0) {
+      throw new ForbiddenException('Route is missing required workspace role policy');
+    }
+
+    if (!hasAllowedRole(membership.role, requiredRoles)) {
+      throw new ForbiddenException('Insufficient workspace role permissions');
     }
 
     request.tenantContext = {

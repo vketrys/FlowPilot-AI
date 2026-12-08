@@ -13,8 +13,9 @@ export class TraceLoggingInterceptor implements NestInterceptor {
     const response = http.getResponse<Response>();
 
     const incomingTrace = request.headers['x-trace-id'];
+    const validTraceRegex = /^[a-zA-Z0-9_-]{8,64}$/;
     const traceId =
-      typeof incomingTrace === 'string' && incomingTrace.trim().length > 0
+      typeof incomingTrace === 'string' && validTraceRegex.test(incomingTrace.trim())
         ? incomingTrace.trim()
         : crypto.randomUUID();
 
