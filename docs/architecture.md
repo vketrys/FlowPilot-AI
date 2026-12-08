@@ -1,4 +1,6 @@
-# Target architecture (planned, not yet implemented)
+# FlowPilot AI — Architecture
+
+> Implemented across M1–M5 (local Docker/PostgreSQL + Terraform IaC for AWS ECS/RDS/S3/SQS).
 
 ```mermaid
 flowchart LR
