@@ -40,10 +40,9 @@ export class AuthService {
     accessToken: string;
     user: AuthenticatedUser;
   }> {
-    const nodeEnv = process.env.NODE_ENV || 'development';
-    if (nodeEnv !== 'development' && nodeEnv !== 'test') {
+    if (!this.oidcVerifierService.isDevAuthEnabled()) {
       throw new ForbiddenException(
-        'Development login is only available in non-production environments',
+        'Development login requires ALLOW_DEV_AUTH=true in development or test environments',
       );
     }
 

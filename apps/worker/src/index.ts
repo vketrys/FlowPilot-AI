@@ -6,6 +6,7 @@ import { prisma } from '@flowpilot/database';
 import { IngestionProcessor } from './ingestion/ingestion.processor.js';
 import { initWorkerOpenTelemetry } from './observability/otel.js';
 import { LocalOutboxQueueAdapter } from './queue/local-outbox-queue.adapter.js';
+import { OutboxSqsPublisher } from './queue/outbox-sqs.publisher.js';
 import { QueueAdapter } from './queue/queue.types.js';
 import { SqsQueueAdapter } from './queue/sqs-queue.adapter.js';
 import { createWorkerStorageReader } from './storage/worker-storage.js';
@@ -31,10 +32,12 @@ class BackgroundWorker {
       process.exit(1);
     }
 
-    const queue: QueueAdapter = process.env.SQS_QUEUE_URL
-      ? new SqsQueueAdapter(process.env.SQS_QUEUE_URL, process.env.SQS_DLQ_URL)
+    const sqsQueueUrl = process.env.SQS_QUEUE_URL;
+    const queue: QueueAdapter = sqsQueueUrl
+      ? new SqsQueueAdapter(sqsQueueUrl, process.env.SQS_DLQ_URL)
       : new LocalOutboxQueueAdapter(prisma);
 
+    const outboxPublisher = sqsQueueUrl ? new OutboxSqsPublisher(prisma, sqsQueueUrl) : null;
     const storage = createWorkerStorageReader();
     const { embeddingProvider, isMock } = createAiProvidersFromEnv();
     const processor = new IngestionProcessor({ prisma, storage, queue, embeddingProvider });
@@ -42,7 +45,7 @@ class BackgroundWorker {
     this.isRunning = true;
     console.log(
       `[FlowPilot Worker] Operational using ${
-        process.env.SQS_QUEUE_URL ? 'AWS SQS' : 'Local Outbox Queue'
+        sqsQueueUrl ? 'AWS SQS (with Outbox Relay)' : 'Local Outbox Queue'
       } (Embeddings: ${isMock ? 'MockAiProvider' : 'GeminiAiProvider'}).`,
     );
 
@@ -51,6 +54,12 @@ class BackgroundWorker {
         return;
       }
       try {
+        if (outboxPublisher) {
+          const relayed = await outboxPublisher.publishPendingBatch(10);
+          if (relayed > 0) {
+            console.log(`[FlowPilot Worker] Relayed ${relayed} outbox event(s) to SQS.`);
+          }
+        }
         const messages = await queue.receive(5);
         for (const msg of messages) {
           if (!this.isRunning) {

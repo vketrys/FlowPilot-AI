@@ -9,6 +9,8 @@ interface FakeVersion {
   id: string;
   workspaceId: string;
   documentId: string;
+  storageKey: string;
+  contentType: string;
   status: DocumentStatus;
   failureCategory: string | null;
   errorMessage: string | null;
@@ -34,6 +36,18 @@ function createFakeIngestionPrisma() {
         id: 'ver-acme-1',
         workspaceId: 'ws-acme',
         documentId: 'doc-acme-1',
+        storageKey: 'workspaces/ws-acme/documents/doc-acme-1/versions/ver-acme-1/msa.txt',
+        contentType: 'text/plain',
+        status: 'QUEUED',
+        failureCategory: null,
+        errorMessage: null,
+      },
+      {
+        id: 'ver-acme-bad-pdf',
+        workspaceId: 'ws-acme',
+        documentId: 'doc-acme-1',
+        storageKey: 'workspaces/ws-acme/documents/doc-acme-1/versions/ver-acme-bad-pdf/bad.pdf',
+        contentType: 'application/pdf',
         status: 'QUEUED',
         failureCategory: null,
         errorMessage: null,
@@ -42,6 +56,8 @@ function createFakeIngestionPrisma() {
         id: 'ver-globex-1',
         workspaceId: 'ws-globex',
         documentId: 'doc-globex-1',
+        storageKey: 'workspaces/ws-globex/documents/doc-globex-1/versions/ver-globex-1/nda.txt',
+        contentType: 'text/plain',
         status: 'QUEUED',
         failureCategory: null,
         errorMessage: null,
@@ -259,8 +275,8 @@ describe('IngestionProcessor (Parsing, Deduplication, Retries, DLQ & Isolation)'
       payload: {
         workspaceId: 'ws-acme',
         documentId: 'doc-acme-1',
-        documentVersionId: 'ver-acme-1',
-        storageKey: 'workspaces/ws-acme/documents/doc-acme-1/versions/ver-acme-1/bad.pdf',
+        documentVersionId: 'ver-acme-bad-pdf',
+        storageKey: 'workspaces/ws-acme/documents/doc-acme-1/versions/ver-acme-bad-pdf/bad.pdf',
         contentType: 'application/pdf',
         sizeBytes: 22,
       },
@@ -268,8 +284,39 @@ describe('IngestionProcessor (Parsing, Deduplication, Retries, DLQ & Isolation)'
 
     expect(await processor.processMessage(invalidPdfMsg)).toBe('DLQ');
     expect(queue.retried).toHaveLength(0);
-    expect(store.getVersion('ver-acme-1')?.status).toBe('FAILED');
-    expect(store.getVersion('ver-acme-1')?.failureCategory).toBe('PERMANENT_INVALID_FORMAT');
+    expect(store.getVersion('ver-acme-bad-pdf')?.status).toBe('FAILED');
+    expect(store.getVersion('ver-acme-bad-pdf')?.failureCategory).toBe('PERMANENT_INVALID_FORMAT');
     expect(queue.dlq).toHaveLength(1);
+  });
+
+  it('blocks S3 confused-deputy payload where storageKey points to another tenant', async () => {
+    let readCalled = false;
+    const storage: WorkerStorageReader = {
+      getObjectBytes: async () => {
+        readCalled = true;
+        return Buffer.from('Globex secret contract', 'utf8');
+      },
+    };
+    const processor = new IngestionProcessor({ prisma: store.prisma, storage, queue });
+
+    const confusedDeputyMsg: QueueMessage = {
+      id: 'msg-confused',
+      receiptHandle: 'rcpt-confused',
+      eventType: 'document.version.uploaded',
+      receiveCount: 1,
+      payload: {
+        workspaceId: 'ws-acme',
+        documentId: 'doc-acme-1',
+        documentVersionId: 'ver-acme-1',
+        storageKey: 'workspaces/ws-globex/documents/doc-globex-1/versions/ver-globex-1/nda.txt',
+        contentType: 'text/plain',
+        sizeBytes: 64,
+      },
+    };
+
+    expect(await processor.processMessage(confusedDeputyMsg)).toBe('DLQ');
+    expect(readCalled).toBe(false);
+    expect(store.getChunks('ver-acme-1')).toHaveLength(0);
+    expect(queue.dlq[0].reason).toContain('TENANT_MISMATCH');
   });
 });
