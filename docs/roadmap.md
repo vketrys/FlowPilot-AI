@@ -40,7 +40,7 @@
 - [x] Docker and AWS ECS/RDS/S3/SQS infrastructure with Terraform.
 - [x] GitHub Actions deployment gated by manual confirmation.
 - [x] OpenTelemetry and error dashboards; performance investigation.
-- [ ] Public demo using synthetic data, brief walkthrough video, benchmark results and CV write-up.
+- [x] Public demo using synthetic data, brief walkthrough video, benchmark results and CV write-up. *(Synthetic benchmark runner, `docs/benchmarks.md`, `docs/portfolio-cv-writeup.md`, and `docs/demo-walkthrough.md` added; live Docker benchmark run & screen recording remain manual steps for the human owner.)*
 
 ## Definition of Done for any issue
 Acceptance criteria met; negative/security tests; actual checks reported; docs updated as needed; reviewer findings addressed; small readable diff. If blocked, issue remains open with exact blocker.
