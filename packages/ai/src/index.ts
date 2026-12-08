@@ -1,12 +1,12 @@
-export * from './types.js';
-export * from './mock-ai.provider.js';
-export * from './gemini-ai.provider.js';
-export * from './budget.js';
-export * from './prompt-safety.js';
+export * from './types';
+export * from './mock-ai.provider';
+export * from './gemini-ai.provider';
+export * from './budget';
+export * from './prompt-safety';
 
-import { GeminiAiProvider } from './gemini-ai.provider.js';
-import { MockAiProvider } from './mock-ai.provider.js';
-import { EmbeddingProvider, TextGenerationProvider } from './types.js';
+import { GeminiAiProvider } from './gemini-ai.provider';
+import { MockAiProvider } from './mock-ai.provider';
+import { EmbeddingProvider, TextGenerationProvider } from './types';
 
 export function createAiProvidersFromEnv(): {
   embeddingProvider: EmbeddingProvider;

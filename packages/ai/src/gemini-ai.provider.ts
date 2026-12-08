@@ -6,7 +6,7 @@ import {
   StructuredGenerationParams,
   StructuredGenerationResult,
   TextGenerationProvider,
-} from './types.js';
+} from './types';
 
 export interface GeminiAiProviderOptions {
   readonly apiKey: string;

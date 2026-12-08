@@ -6,7 +6,7 @@ import {
   StructuredGenerationParams,
   StructuredGenerationResult,
   TextGenerationProvider,
-} from './types.js';
+} from './types';
 
 export type MockResponder = (prompt: string) => unknown;
 
