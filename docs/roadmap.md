@@ -37,9 +37,9 @@
 - [x] Audit trail and human-friendly agent activity UI.
 
 ## M5 — Cloud and portfolio polish
-- [ ] Docker and AWS ECS/RDS/S3/SQS infrastructure with Terraform.
-- [ ] GitHub Actions deployment gated by manual confirmation.
-- [ ] OpenTelemetry and error dashboards; performance investigation.
+- [x] Docker and AWS ECS/RDS/S3/SQS infrastructure with Terraform.
+- [x] GitHub Actions deployment gated by manual confirmation.
+- [x] OpenTelemetry and error dashboards; performance investigation.
 - [ ] Public demo using synthetic data, brief walkthrough video, benchmark results and CV write-up.
 
 ## Definition of Done for any issue

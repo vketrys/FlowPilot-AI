@@ -18,6 +18,9 @@
     "@flowpilot/ai": "workspace:*",
     "@flowpilot/contracts": "workspace:*",
     "@flowpilot/database": "workspace:*",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/sdk-node": "^0.302.0",
     "dotenv": "^16.4.7",
     "pdfjs-dist": "^6.5.438",
     "zod": "^4.6.7"

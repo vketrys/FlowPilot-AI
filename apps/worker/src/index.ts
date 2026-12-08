@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import { createAiProvidersFromEnv } from '@flowpilot/ai';
 import { prisma } from '@flowpilot/database';
 import { IngestionProcessor } from './ingestion/ingestion.processor.js';
+import { initWorkerOpenTelemetry } from './observability/otel.js';
 import { LocalOutboxQueueAdapter } from './queue/local-outbox-queue.adapter.js';
 import { QueueAdapter } from './queue/queue.types.js';
 import { SqsQueueAdapter } from './queue/sqs-queue.adapter.js';
@@ -13,6 +14,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+initWorkerOpenTelemetry();
 
 class BackgroundWorker {
   private isRunning = false;
