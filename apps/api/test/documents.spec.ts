@@ -146,12 +146,12 @@ function createFakeDocPrisma() {
       findFirst: async ({
         where,
       }: {
-        where: { id: string; documentId: string; workspaceId: string };
+        where: { id: string; documentId?: string; workspaceId: string };
       }) =>
         versions.find(
           (v) =>
             v.id === where.id &&
-            v.documentId === where.documentId &&
+            (where.documentId ? v.documentId === where.documentId : true) &&
             v.workspaceId === where.workspaceId,
         ) ?? null,
       create: async ({
@@ -179,6 +179,21 @@ function createFakeDocPrisma() {
         };
         versions.push(created);
         return created;
+      },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id: string; workspaceId: string; status: DocumentStatus };
+        data: Partial<FakeVersion>;
+      }) => {
+        const idx = versions.findIndex(
+          (v) =>
+            v.id === where.id && v.workspaceId === where.workspaceId && v.status === where.status,
+        );
+        if (idx < 0) return { count: 0 };
+        versions[idx] = { ...versions[idx], ...data, updatedAt: new Date() };
+        return { count: 1 };
       },
       update: async ({ where, data }: { where: { id: string }; data: Partial<FakeVersion> }) => {
         const idx = versions.findIndex((v) => v.id === where.id);

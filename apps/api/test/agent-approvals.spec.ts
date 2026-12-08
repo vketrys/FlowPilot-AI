@@ -238,12 +238,20 @@ function createFakeAgentPrisma() {
         where,
         data,
       }: {
-        where: { id: string; workspaceId: string; status: ProposalStatus };
+        where: {
+          id: string;
+          workspaceId: string;
+          status: ProposalStatus;
+          expiresAt?: { gt: Date };
+        };
         data: Partial<FakeProposal>;
       }) => {
         const match = proposals.find(
           (p) =>
-            p.id === where.id && p.workspaceId === where.workspaceId && p.status === where.status,
+            p.id === where.id &&
+            p.workspaceId === where.workspaceId &&
+            p.status === where.status &&
+            (!where.expiresAt || p.expiresAt.getTime() > where.expiresAt.gt.getTime()),
         );
         if (!match) return { count: 0 };
         Object.assign(match, data, { updatedAt: new Date() });
@@ -279,9 +287,19 @@ function createFakeAgentPrisma() {
   };
 }
 
+function withFakeTransaction<T extends object>(
+  client: T,
+): T & {
+  $transaction: <R>(fn: (tx: T) => Promise<R>) => Promise<R>;
+} {
+  return Object.assign(client, {
+    $transaction: async <R>(fn: (tx: T) => Promise<R>): Promise<R> => fn(client),
+  });
+}
+
 describe('Agent Runs, Immutable Approvals, Race Safety & Prompt Injection (HTTP)', () => {
   let app: INestApplication;
-  const fakePrisma = createFakeAgentPrisma();
+  const fakePrisma = withFakeTransaction(createFakeAgentPrisma());
   let lastSeenPrompt = '';
 
   const maliciousChunk: RetrievedChunk = {

@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { EMBEDDING_DIMENSION } from '@flowpilot/ai';
 import { PrismaService } from '../database/prisma.service';
 
 export const VECTOR_SEARCH_REPOSITORY = Symbol('VECTOR_SEARCH_REPOSITORY');
@@ -42,6 +43,15 @@ export class PgVectorSearchRepository implements VectorSearchRepository {
   ) {}
 
   public async searchSimilarChunks(params: SearchSimilarChunksParams): Promise<RetrievedChunk[]> {
+    if (
+      params.queryEmbedding.length !== EMBEDDING_DIMENSION ||
+      params.queryEmbedding.some((n) => !Number.isFinite(n))
+    ) {
+      throw new BadRequestException(
+        `Invalid query embedding: expected ${EMBEDDING_DIMENSION} finite numbers`,
+      );
+    }
+
     const vectorLiteral = `[${params.queryEmbedding.map((n) => Number(n)).join(',')}]`;
     const limit = Math.min(Math.max(params.topK, 1), 10);
 
@@ -62,6 +72,13 @@ export class PgVectorSearchRepository implements VectorSearchRepository {
             AND dv.workspace_id = ${params.workspaceId}
             AND d.workspace_id = ${params.workspaceId}
             AND dv.status = 'READY'
+            AND dv.version_number = (
+              SELECT MAX(dv2.version_number)
+              FROM document_versions dv2
+              WHERE dv2.document_id = dv.document_id
+                AND dv2.workspace_id = dv.workspace_id
+                AND dv2.status = 'READY'
+            )
             AND dc.embedding IS NOT NULL
             AND d.id = ${params.documentId}
           ORDER BY dc.embedding <=> ${vectorLiteral}::vector ASC
@@ -83,6 +100,13 @@ export class PgVectorSearchRepository implements VectorSearchRepository {
             AND dv.workspace_id = ${params.workspaceId}
             AND d.workspace_id = ${params.workspaceId}
             AND dv.status = 'READY'
+            AND dv.version_number = (
+              SELECT MAX(dv2.version_number)
+              FROM document_versions dv2
+              WHERE dv2.document_id = dv.document_id
+                AND dv2.workspace_id = dv.workspace_id
+                AND dv2.status = 'READY'
+            )
             AND dc.embedding IS NOT NULL
           ORDER BY dc.embedding <=> ${vectorLiteral}::vector ASC
           LIMIT ${limit}

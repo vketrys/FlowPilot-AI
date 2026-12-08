@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { MAX_DOCUMENT_SIZE_BYTES } from '@flowpilot/contracts';
 import * as crypto from 'crypto';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -11,14 +12,16 @@ import {
   StorageProvider,
 } from './storage.types';
 
-const DEV_UPLOAD_SECRET = 'flowpilot-local-storage-hmac-dev-only';
+const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
 @Injectable()
 export class LocalDiskStorageProvider implements StorageProvider {
   private readonly rootDir: string;
 
   constructor() {
-    this.rootDir = path.resolve(process.cwd(), process.env.LOCAL_STORAGE_DIR || '.local-storage');
+    this.rootDir = path.resolve(
+      process.env.LOCAL_STORAGE_DIR || path.resolve(__dirname, '../../../../.local-storage'),
+    );
   }
 
   public buildScopedKey(params: ScopedKeyParams): string {
@@ -68,16 +71,19 @@ export class LocalDiskStorageProvider implements StorageProvider {
     return fs.readFile(filePath);
   }
 
-  public async writeVerifiedLocalUpload(params: {
+  public verifyUploadRequestParams(params: {
     storageKey: string;
     contentType: string;
     sizeBytes: number;
     expires: number;
     signature: string;
-    body: Buffer;
-  }): Promise<void> {
+  }): void {
     if (process.env.NODE_ENV === 'production' || process.env.S3_BUCKET) {
       throw new ForbiddenException('Local upload endpoint is disabled');
+    }
+
+    if (params.sizeBytes <= 0 || params.sizeBytes > MAX_DOCUMENT_SIZE_BYTES) {
+      throw new BadRequestException('Invalid declared upload size');
     }
 
     const nowEpoch = Math.floor(Date.now() / 1000);
@@ -98,6 +104,20 @@ export class LocalDiskStorageProvider implements StorageProvider {
       throw new ForbiddenException('Invalid presigned upload signature');
     }
 
+    // Validate storage key path before accepting any bytes
+    this.resolveSafePath(params.storageKey);
+  }
+
+  public async writeVerifiedLocalUpload(params: {
+    storageKey: string;
+    contentType: string;
+    sizeBytes: number;
+    expires: number;
+    signature: string;
+    body: Buffer;
+  }): Promise<void> {
+    this.verifyUploadRequestParams(params);
+
     if (params.body.length > params.sizeBytes) {
       throw new BadRequestException('Uploaded payload exceeds declared sizeBytes');
     }
@@ -113,7 +133,7 @@ export class LocalDiskStorageProvider implements StorageProvider {
     sizeBytes: number,
     expiresEpoch: number,
   ): string {
-    const secret = process.env.LOCAL_STORAGE_HMAC_SECRET || DEV_UPLOAD_SECRET;
+    const secret = process.env.LOCAL_STORAGE_HMAC_SECRET || EPHEMERAL_SESSION_SECRET;
     return crypto
       .createHmac('sha256', secret)
       .update(`${storageKey}|${contentType}|${sizeBytes}|${expiresEpoch}`)
@@ -121,8 +141,10 @@ export class LocalDiskStorageProvider implements StorageProvider {
   }
 
   private resolveSafePath(storageKey: string): string {
-    const normalized = path.normalize(storageKey).replace(/^(\.\.(\/|\\|$))+/, '');
-    const resolved = path.resolve(this.rootDir, normalized);
+    if (storageKey.includes('..') || path.isAbsolute(storageKey)) {
+      throw new BadRequestException('Invalid storage key path');
+    }
+    const resolved = path.resolve(this.rootDir, storageKey);
     if (!resolved.startsWith(this.rootDir + path.sep)) {
       throw new BadRequestException('Invalid storage key path');
     }

@@ -1,6 +1,10 @@
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export interface WorkerStorageReader {
   getObjectBytes(storageKey: string): Promise<Buffer>;
@@ -40,7 +44,9 @@ export class LocalDiskWorkerStorageReader implements WorkerStorageReader {
 
   constructor(rootDir?: string) {
     this.rootDir = path.resolve(
-      rootDir || process.env.LOCAL_STORAGE_DIR || path.resolve(process.cwd(), '.local-storage'),
+      rootDir ||
+        process.env.LOCAL_STORAGE_DIR ||
+        path.resolve(__dirname, '../../../../.local-storage'),
     );
   }
 

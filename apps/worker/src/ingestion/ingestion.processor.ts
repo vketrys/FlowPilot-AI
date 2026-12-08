@@ -1,4 +1,4 @@
-import { EmbeddingProvider } from '@flowpilot/ai';
+import { AiBudgetGuard, EmbeddingProvider } from '@flowpilot/ai';
 import { DocumentUploadedEventSchema } from '@flowpilot/contracts';
 import { PrismaClient } from '@flowpilot/database';
 import { parseDocumentToChunks, PermanentFormatError } from '../parsing/document-parser.js';
@@ -15,6 +15,7 @@ export interface IngestionProcessorOptions {
   readonly storage: WorkerStorageReader;
   readonly queue: QueueAdapter;
   readonly embeddingProvider?: EmbeddingProvider;
+  readonly budgetGuard?: AiBudgetGuard;
   readonly maxAttempts?: number;
 }
 
@@ -23,6 +24,7 @@ export class IngestionProcessor {
   private readonly storage: WorkerStorageReader;
   private readonly queue: QueueAdapter;
   private readonly embeddingProvider?: EmbeddingProvider;
+  private readonly budgetGuard?: AiBudgetGuard;
   private readonly maxAttempts: number;
 
   constructor(options: IngestionProcessorOptions) {
@@ -30,6 +32,7 @@ export class IngestionProcessor {
     this.storage = options.storage;
     this.queue = options.queue;
     this.embeddingProvider = options.embeddingProvider;
+    this.budgetGuard = options.budgetGuard;
     this.maxAttempts = options.maxAttempts ?? 3;
   }
 
@@ -83,9 +86,29 @@ export class IngestionProcessor {
       // Always read from authoritative DB storageKey and contentType, never queue payload copies
       const bytes = await this.storage.getObjectBytes(version.storageKey);
       const chunks = await parseDocumentToChunks(bytes, version.contentType);
+
+      if (this.embeddingProvider && this.budgetGuard) {
+        const estimatedTokens = chunks.reduce(
+          (sum, c) => sum + Math.max(1, Math.ceil(c.content.length / 4)),
+          0,
+        );
+        await this.budgetGuard.assertWithinBudget(version.workspaceId, estimatedTokens);
+      }
+
       const embedResult = this.embeddingProvider
         ? await this.embeddingProvider.embedTexts(chunks.map((c) => c.content))
         : null;
+
+      if (embedResult && this.budgetGuard) {
+        await this.budgetGuard.recordUsage({
+          workspaceId: version.workspaceId,
+          model: embedResult.model,
+          operation: 'worker.embed_chunks',
+          inputTokens: embedResult.usage.inputTokens,
+          outputTokens: 0,
+          estimatedCostUsd: embedResult.usage.estimatedCostUsd,
+        });
+      }
 
       await this.prisma.$transaction(async (tx) => {
         for (let i = 0; i < chunks.length; i += 1) {

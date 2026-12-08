@@ -33,6 +33,26 @@ export function computeArgumentsHash(args: unknown): string {
   return crypto.createHash('sha256').update(canonicalJson(args)).digest('hex');
 }
 
+export interface ProposalIntegrityFields {
+  readonly workspaceId: string;
+  readonly toolName: string;
+  readonly argumentsJson: unknown;
+  readonly requestedById: string;
+  readonly expiresAt: Date;
+  readonly idempotencyKey: string;
+}
+
+export function computeProposalIntegrityHash(fields: ProposalIntegrityFields): string {
+  return computeArgumentsHash({
+    workspaceId: fields.workspaceId,
+    toolName: fields.toolName,
+    argumentsJson: fields.argumentsJson,
+    requestedById: fields.requestedById,
+    expiresAt: fields.expiresAt.toISOString(),
+    idempotencyKey: fields.idempotencyKey,
+  });
+}
+
 @Injectable()
 export class AgentToolsRegistry {
   constructor(

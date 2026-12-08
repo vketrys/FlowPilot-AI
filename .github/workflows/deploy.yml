@@ -4,9 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: 'Docker image tag to build and deploy'
-        required: true
-        default: 'latest'
+        description: 'Immutable Docker image tag (defaults to commit SHA)'
+        required: false
 
 permissions:
   id-token: write
@@ -32,14 +31,15 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build and push API, Worker, and Web images
+      - name: Build and push immutable API, Worker, and Web images
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: ${{ inputs.image_tag }}
+          IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
         run: |
           docker build -f apps/api/Dockerfile -t $ECR_REGISTRY/flowpilot-prod-api:$IMAGE_TAG .
           docker build -f apps/worker/Dockerfile -t $ECR_REGISTRY/flowpilot-prod-worker:$IMAGE_TAG .
-          docker build -f apps/web/Dockerfile -t $ECR_REGISTRY/flowpilot-prod-web:$IMAGE_TAG .
+          docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL="$NEXT_PUBLIC_API_URL" -t $ECR_REGISTRY/flowpilot-prod-web:$IMAGE_TAG .
           docker push $ECR_REGISTRY/flowpilot-prod-api:$IMAGE_TAG
           docker push $ECR_REGISTRY/flowpilot-prod-worker:$IMAGE_TAG
           docker push $ECR_REGISTRY/flowpilot-prod-web:$IMAGE_TAG
@@ -48,6 +48,6 @@ jobs:
         env:
           ECS_CLUSTER: ${{ vars.ECS_CLUSTER_NAME || 'flowpilot-prod-cluster' }}
         run: |
-          aws ecs update-service --cluster "$ECS_CLUSTER" --service api --force-new-deployment || true
-          aws ecs update-service --cluster "$ECS_CLUSTER" --service worker --force-new-deployment || true
-          aws ecs update-service --cluster "$ECS_CLUSTER" --service web --force-new-deployment || true
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service api --force-new-deployment
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service worker --force-new-deployment
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service web --force-new-deployment
