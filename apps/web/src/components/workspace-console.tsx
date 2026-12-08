@@ -38,7 +38,16 @@ async function apiFetch<T>(
   });
 
   if (!response.ok) {
-    throw new Error(`API request failed (${response.status})`);
+    let message = `API request failed (${response.status})`;
+    try {
+      const errBody = (await response.json()) as { error?: { message?: string } };
+      if (errBody.error?.message) {
+        message = `${errBody.error.message} (${response.status})`;
+      }
+    } catch {
+      // keep default status message
+    }
+    throw new Error(message);
   }
 
   return (await response.json()) as T;
@@ -287,7 +296,13 @@ export function WorkspaceConsole(): React.JSX.Element {
             <select
               id="workspace-select"
               value={activeWorkspaceId ?? ''}
-              onChange={(e) => setSelectedWorkspaceId(e.target.value)}
+              onChange={(e) => {
+                setSelectedWorkspaceId(e.target.value);
+                setRagAnswer(null);
+                setRagError(null);
+                setAgentError(null);
+                setTaskError(null);
+              }}
               style={{
                 padding: '6px 10px',
                 borderRadius: '6px',
@@ -308,6 +323,10 @@ export function WorkspaceConsole(): React.JSX.Element {
               onClick={() => {
                 setToken(null);
                 setSelectedWorkspaceId(null);
+                setRagAnswer(null);
+                setRagError(null);
+                setAgentError(null);
+                setTaskError(null);
               }}
             >
               Sign Out
@@ -493,12 +512,23 @@ export function WorkspaceConsole(): React.JSX.Element {
               </p>
             )}
             {(proposalsQuery.data ?? []).map((proposal) => {
-              const args = proposal.argumentsJson as { title?: string; description?: string };
+              const args =
+                proposal.argumentsJson && typeof proposal.argumentsJson === 'object'
+                  ? (proposal.argumentsJson as { title?: string; description?: string })
+                  : {};
               return (
                 <div key={proposal.id} className="status-row">
                   <div>
                     <strong>{proposal.toolName}</strong>: {args.title ?? '(untitled)'}{' '}
                     <span className="badge">{proposal.status}</span>
+                    {args.description && (
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                        {args.description}
+                      </div>
+                    )}
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      hash: <code>{proposal.argumentsHash.slice(0, 12)}…</code>
+                    </div>
                   </div>
                   {proposal.status === 'PENDING_APPROVAL' && (
                     <div style={{ display: 'flex', gap: '8px' }}>

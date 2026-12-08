@@ -37,15 +37,25 @@ export class SqsQueueAdapter implements QueueAdapter {
           Boolean(m.MessageId && m.ReceiptHandle && m.Body),
       )
       .map((m) => {
-        const parsed = JSON.parse(m.Body) as { eventType?: string; payload?: unknown };
         const receiveCount = Number(m.Attributes?.ApproximateReceiveCount ?? '1');
-        return {
-          id: m.MessageId,
-          receiptHandle: m.ReceiptHandle,
-          eventType: parsed.eventType || 'document.version.uploaded',
-          payload: parsed.payload ?? parsed,
-          receiveCount: Number.isFinite(receiveCount) ? receiveCount : 1,
-        };
+        try {
+          const parsed = JSON.parse(m.Body) as { eventType?: string; payload?: unknown };
+          return {
+            id: m.MessageId,
+            receiptHandle: m.ReceiptHandle,
+            eventType: parsed.eventType || 'document.version.uploaded',
+            payload: parsed.payload ?? parsed,
+            receiveCount: Number.isFinite(receiveCount) ? receiveCount : 1,
+          };
+        } catch {
+          return {
+            id: m.MessageId,
+            receiptHandle: m.ReceiptHandle,
+            eventType: 'invalid.json',
+            payload: null,
+            receiveCount: Number.isFinite(receiveCount) ? receiveCount : 1,
+          };
+        }
       });
   }
 

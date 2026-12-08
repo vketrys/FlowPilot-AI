@@ -33,6 +33,24 @@ export class ApiExceptionFilter implements ExceptionFilter {
       }
     }
 
+    if (
+      process.env.NODE_ENV !== 'test' &&
+      (status === HttpStatus.UNAUTHORIZED ||
+        status === HttpStatus.FORBIDDEN ||
+        status >= HttpStatus.INTERNAL_SERVER_ERROR)
+    ) {
+      console.error(
+        JSON.stringify({
+          level: status >= 500 ? 'error' : 'warn',
+          service: 'flowpilot-api',
+          event: 'http.exception',
+          statusCode: status,
+          code,
+          timestamp: new Date().toISOString(),
+        }),
+      );
+    }
+
     const envelope: ApiErrorEnvelope = {
       error: {
         code,
