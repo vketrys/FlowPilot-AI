@@ -212,14 +212,29 @@ export class DocumentsService {
       throw new BadRequestException('Uploaded object not found in storage');
     }
 
+    if (
+      objectMeta.contentLength !== undefined &&
+      (objectMeta.contentLength <= 0 || objectMeta.contentLength > version.sizeBytes)
+    ) {
+      throw new BadRequestException('Uploaded object size does not match declared bounds');
+    }
+
     return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.documentVersion.update({
-        where: { id: version.id },
+      const claimed = await tx.documentVersion.updateMany({
+        where: {
+          id: version.id,
+          workspaceId: tenant.workspaceId,
+          status: 'PENDING_UPLOAD',
+        },
         data: {
           status: 'QUEUED',
           checksumSha256: input.checksumSha256 ?? null,
         },
       });
+
+      if (claimed.count !== 1) {
+        throw new ConflictException('Document version was already completed');
+      }
 
       await tx.outboxEvent.create({
         data: {
@@ -239,7 +254,11 @@ export class DocumentsService {
         },
       });
 
-      return updated;
+      const updated = await tx.documentVersion.findFirst({
+        where: { id: version.id, workspaceId: tenant.workspaceId },
+      });
+
+      return updated!;
     });
   }
 }

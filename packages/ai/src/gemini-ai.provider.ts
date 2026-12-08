@@ -14,6 +14,8 @@ export interface GeminiAiProviderOptions {
   readonly chatModel?: string;
 }
 
+const MAX_EMBED_BATCH_SIZE = 100;
+
 export class GeminiAiProvider implements EmbeddingProvider, TextGenerationProvider {
   private readonly ai: GoogleGenAI;
   private readonly embeddingModel: string;
@@ -21,8 +23,9 @@ export class GeminiAiProvider implements EmbeddingProvider, TextGenerationProvid
 
   constructor(options: GeminiAiProviderOptions) {
     this.ai = new GoogleGenAI({ apiKey: options.apiKey });
-    this.embeddingModel = options.embeddingModel || 'text-embedding-004';
-    this.chatModel = options.chatModel || 'gemini-2.5-flash';
+    this.embeddingModel =
+      options.embeddingModel || process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001';
+    this.chatModel = options.chatModel || process.env.GEMINI_CHAT_MODEL || 'gemini-3-flash-preview';
   }
 
   public async embedTexts(texts: string[]): Promise<EmbeddingResult> {
@@ -34,30 +37,44 @@ export class GeminiAiProvider implements EmbeddingProvider, TextGenerationProvid
       };
     }
 
-    const response = await this.ai.models.embedContent({
-      model: this.embeddingModel,
-      contents: texts,
-      config: {
-        outputDimensionality: EMBEDDING_DIMENSION,
-      },
-    });
+    const allEmbeddings: number[][] = [];
 
-    const embeddings = (response.embeddings ?? []).map((item) => item.values ?? []);
-    if (
-      embeddings.length !== texts.length ||
-      embeddings.some((v) => v.length !== EMBEDDING_DIMENSION)
-    ) {
-      throw new Error('Gemini embedding response dimension mismatch');
+    for (let i = 0; i < texts.length; i += MAX_EMBED_BATCH_SIZE) {
+      const batch = texts.slice(i, i + MAX_EMBED_BATCH_SIZE);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 30_000);
+
+      try {
+        const response = await this.ai.models.embedContent({
+          model: this.embeddingModel,
+          contents: batch,
+          config: {
+            outputDimensionality: EMBEDDING_DIMENSION,
+            abortSignal: controller.signal,
+          },
+        });
+
+        const batchVectors = (response.embeddings ?? []).map((item) => item.values ?? []);
+        if (
+          batchVectors.length !== batch.length ||
+          batchVectors.some((v) => v.length !== EMBEDDING_DIMENSION)
+        ) {
+          throw new Error('Gemini embedding response dimension mismatch');
+        }
+        allEmbeddings.push(...batchVectors);
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     const inputTokens = texts.reduce((sum, t) => sum + Math.max(1, Math.ceil(t.length / 4)), 0);
     return {
-      embeddings,
+      embeddings: allEmbeddings,
       model: this.embeddingModel,
       usage: {
         inputTokens,
         outputTokens: 0,
-        estimatedCostUsd: (inputTokens / 1_000_000) * 0.025,
+        estimatedCostUsd: (inputTokens / 1_000_000) * 0.15,
       },
     };
   }

@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { TEXT_GENERATION_PROVIDER } from '../ai/ai.types';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
-import { AgentToolsRegistry, computeArgumentsHash } from './agent-tools.registry';
+import { AgentToolsRegistry, computeProposalIntegrityHash } from './agent-tools.registry';
 
 const AgentPlanSchema = z.object({
   summary: z.string().min(1),
@@ -127,7 +127,15 @@ export class AgentOrchestratorService {
           description: taskCandidate.description,
           status: 'TODO',
         });
-        const argumentsHash = computeArgumentsHash(validatedArgs);
+        const idempotencyKey = crypto.randomUUID();
+        const argumentsHash = computeProposalIntegrityHash({
+          workspaceId: tenant.workspaceId,
+          toolName: 'create_task',
+          argumentsJson: validatedArgs,
+          requestedById: tenant.userId,
+          expiresAt,
+          idempotencyKey,
+        });
 
         const proposal = await this.prisma.actionProposal.create({
           data: {
@@ -137,7 +145,7 @@ export class AgentOrchestratorService {
             toolName: 'create_task',
             argumentsJson: validatedArgs as object,
             argumentsHash,
-            idempotencyKey: crypto.randomUUID(),
+            idempotencyKey,
             status: 'PENDING_APPROVAL',
             expiresAt,
           },

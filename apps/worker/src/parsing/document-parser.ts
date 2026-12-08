@@ -16,6 +16,8 @@ export class PermanentFormatError extends Error {
 }
 
 const DEFAULT_MAX_CHUNK_CHARS = 1000;
+export const MAX_PDF_PAGES = 200;
+export const MAX_DOCUMENT_CHUNKS = 1000;
 
 export function chunkPageText(
   pageNumber: number,
@@ -60,10 +62,18 @@ export async function parseDocumentToChunks(
   if (contentType === 'text/plain') {
     const text = bytes.toString('utf8');
     const pages = text.split(/\f/);
+    if (pages.length > MAX_PDF_PAGES) {
+      throw new PermanentFormatError(`Document exceeds maximum page limit (${MAX_PDF_PAGES})`);
+    }
     const allChunks: ParsedChunk[] = [];
-    pages.forEach((pageText, idx) => {
-      allChunks.push(...chunkPageText(idx + 1, pageText));
-    });
+    for (let idx = 0; idx < pages.length; idx += 1) {
+      allChunks.push(...chunkPageText(idx + 1, pages[idx]));
+      if (allChunks.length > MAX_DOCUMENT_CHUNKS) {
+        throw new PermanentFormatError(
+          `Document exceeds maximum chunk limit (${MAX_DOCUMENT_CHUNKS})`,
+        );
+      }
+    }
     if (allChunks.length === 0) {
       throw new PermanentFormatError('Text document contains no readable content');
     }
@@ -71,13 +81,18 @@ export async function parseDocumentToChunks(
   }
 
   if (contentType === 'application/pdf') {
+    const loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(bytes),
+      useSystemFonts: false,
+      verbosity: 0,
+    });
     try {
-      const loadingTask = pdfjsLib.getDocument({
-        data: new Uint8Array(bytes),
-        useSystemFonts: true,
-        verbosity: 0,
-      });
       const pdf = await loadingTask.promise;
+
+      if (pdf.numPages > MAX_PDF_PAGES) {
+        throw new PermanentFormatError(`PDF exceeds maximum page limit (${MAX_PDF_PAGES})`);
+      }
+
       const allChunks: ParsedChunk[] = [];
 
       for (let pageNum = 1; pageNum <= pdf.numPages; pageNum += 1) {
@@ -85,6 +100,11 @@ export async function parseDocumentToChunks(
         const textContent = await page.getTextContent();
         const pageText = textContent.items.map((item) => ('str' in item ? item.str : '')).join(' ');
         allChunks.push(...chunkPageText(pageNum, pageText));
+        if (allChunks.length > MAX_DOCUMENT_CHUNKS) {
+          throw new PermanentFormatError(
+            `PDF exceeds maximum chunk limit (${MAX_DOCUMENT_CHUNKS})`,
+          );
+        }
       }
 
       if (allChunks.length === 0) {
@@ -98,6 +118,8 @@ export async function parseDocumentToChunks(
       throw new PermanentFormatError(
         err instanceof Error ? `Invalid PDF format: ${err.message}` : 'Invalid PDF format',
       );
+    } finally {
+      await loadingTask.destroy();
     }
   }
 

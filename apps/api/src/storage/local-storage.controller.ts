@@ -35,7 +35,16 @@ export class LocalStorageController {
       throw new BadRequestException('Missing required presigned upload query parameters');
     }
 
-    const body = await this.readRawBody(req);
+    // Verify HMAC signature, expiry, size limit, and path BEFORE buffering request body
+    this.localStorage.verifyUploadRequestParams({
+      storageKey: key,
+      contentType,
+      sizeBytes,
+      expires,
+      signature: sig,
+    });
+
+    const body = await this.readRawBody(req, sizeBytes);
 
     await this.localStorage.writeVerifiedLocalUpload({
       storageKey: key,
@@ -49,20 +58,36 @@ export class LocalStorageController {
     return { uploaded: true, key };
   }
 
-  private async readRawBody(req: RawBodyRequest<Request>): Promise<Buffer> {
+  private async readRawBody(req: RawBodyRequest<Request>, maxBytes: number): Promise<Buffer> {
     if (Buffer.isBuffer(req.rawBody)) {
+      if (req.rawBody.length > maxBytes) {
+        throw new BadRequestException('Uploaded payload exceeds declared sizeBytes');
+      }
       return req.rawBody;
     }
     if (Buffer.isBuffer(req.body)) {
+      if (req.body.length > maxBytes) {
+        throw new BadRequestException('Uploaded payload exceeds declared sizeBytes');
+      }
       return req.body;
     }
     if (typeof req.body === 'string') {
-      return Buffer.from(req.body, 'utf8');
+      const buf = Buffer.from(req.body, 'utf8');
+      if (buf.length > maxBytes) {
+        throw new BadRequestException('Uploaded payload exceeds declared sizeBytes');
+      }
+      return buf;
     }
 
     const chunks: Buffer[] = [];
+    let total = 0;
     for await (const chunk of req) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
+      if (total > maxBytes) {
+        throw new BadRequestException('Uploaded payload exceeds declared sizeBytes');
+      }
+      chunks.push(buf);
     }
     return Buffer.concat(chunks);
   }
